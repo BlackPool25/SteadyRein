@@ -171,7 +171,7 @@ struct Cfg {
     int   followSteer       = 1;     // steer the player's horse
     int   steerInvert       = 0;     // flip if the horse turns the wrong way
     int   followAvoid       = 1;     // bend around horses, wagons, people
-    int   cameraDrive       = 1;     // pan the camera with the mouse so W drives where we aim
+    int   cameraDrive       = 0;     // pan camera with mouse (off until camera vector axes are verified)
     float followOffset      = 3.8f;  // metres behind the companion
     float followLateral     = 0.9f;  // metres to their side
     char  followLabel[64]   = "Ride with";
@@ -757,7 +757,7 @@ static void scanWorld(bool force) {
 
     OutBuf here{};
     callV(N_GET_POSITION, g_ride.player, &here);
-    const float px = here.f(0), py = here.f(1), pz = here.f(2);
+    const float px = here.f(0), py = here.f(2), pz = here.f(1);
     const float range2 = cfg.followRange * cfg.followRange;
     const float keep2  = (cfg.followRange * 1.15f) * (cfg.followRange * 1.15f);
     const float crowd2 = (float)cfg.crowdRadius * (float)cfg.crowdRadius;
@@ -786,7 +786,7 @@ static void scanWorld(bool force) {
 
         OutBuf at{};
         callV(N_GET_POSITION, a, &at);
-        float dx = at.f(0) - px, dy = at.f(1) - py, dz = at.f(2) - pz;
+        float dx = at.f(0) - px, dy = at.f(2) - py, dz = at.f(1) - pz;
         float d2 = dx * dx + dy * dy + dz * dz;
 
         if (d2 <= crowd2) g_crowd++;
@@ -945,10 +945,10 @@ static float trackHeading(Head &t, int actor, float x, float y, DWORD now) {
         t.actor = actor; t.x = x; t.y = y; t.at = now; t.have = true;
         float h = callF(N_GET_HEADING, actor);       // seed, then refined by movement
         if (h == h) {
-            // Log proof: native -19.59 matched a position bearing of -0.34 rad,
-            // so this build reports DEGREES. The old >6.28 guard mis-read any
-            // heading under 6.28 deg as radians.
-            t.h = wrapPi(h * 0.0174532925f);
+            // Native heading is degrees CCW from the +f2 axis: probe showed motion
+            // angle atan2(df2, df0) = native heading + 90 deg (+/- noise while
+            // turning). Our heading convention is math atan2, so add the quarter.
+            t.h = wrapPi(h * 0.0174532925f + 1.5707963f);
         }
         return t.h;
     }
@@ -975,7 +975,7 @@ static void updateTurn(DWORD nowTick) {
     OutBuf p{};
     callV(N_GET_POSITION, g_ride.mount, &p);
     DWORD prevAt = g_hTurn.at;
-    float h = trackHeading(g_hTurn, g_ride.mount, p.f(0), p.f(1), nowTick);
+    float h = trackHeading(g_hTurn, g_ride.mount, p.f(0), p.f(2), nowTick);
 
     if (g_headingAt && g_hTurn.at != prevAt) {             // only when the heading moved
         float dt = (float)(g_hTurn.at - prevAt) / 1000.f;
@@ -1224,14 +1224,17 @@ static bool actorXY(int a, float &x, float &y) {
     if (!actorValid(a)) return false;
     OutBuf p{};
     callV(N_GET_POSITION, a, &p);
-    x = p.f(0); y = p.f(1);
+    // Probe 2026-12-14 (910 lines): f(1) is 0.00 for every actor while f(0) and
+    // f(2) carry the motion, and motion-atan2(f2,f0) tracks native heading + 90.
+    // The horizontal plane is (f0, f2); f1 is not the north-south axis.
+    x = p.f(0); y = p.f(2);
     return !(x == 0.f && y == 0.f);           // (0,0) means the read failed
 }
 static bool actorXYZ(int a, float &x, float &y, float &z) {
     if (!actorValid(a)) return false;
     OutBuf p{};
     callV(N_GET_POSITION, a, &p);
-    x = p.f(0); y = p.f(1); z = p.f(2);
+    x = p.f(0); y = p.f(2); z = p.f(1);
     return !(x == 0.f && y == 0.f);
 }
 static void actorVel(int a, float &vx, float &vy) {
@@ -1239,7 +1242,7 @@ static void actorVel(int a, float &vx, float &vy) {
     if (!actorValid(a)) return;
     OutBuf v{};
     callV(N_GET_ACTOR_VELOCITY, a, &v);
-    vx = v.f(0); vy = v.f(1);
+    vx = v.f(0); vy = v.f(2);
 }
 
 // ---- steering sign ----------------------------------------------------------
@@ -1629,7 +1632,7 @@ static bool readCamYaw(float &yaw) {
         if (!cam) return false;
         OutBuf d{};
         callV(N_GET_CAMERA_DIRECTION, cam, &d);
-        float x = d.f(0), y = d.f(1);
+        float x = d.f(0), y = d.f(2);
         if (fabsf(x) + fabsf(y) < 1e-3f) return false;
         yaw = atan2f(y, x);
         return true;
@@ -1718,6 +1721,31 @@ static void followBegin(int leader) {
     LOG("PROBE-ENGAGE leader=%d leaderMount=%d myMount=%d offDist=%.2f lat=%.2f sign=%+d brakeDik=%u backDik=%u",
         leader, (int)callU(N_GET_MOUNT, leader), g_ride.mount, g_offDist, g_offLat, g_steerSign,
         (unsigned)g_brakeDik, (unsigned)g_backDik);
+
+    // Raw vector dump: settles the component layout once and for all. f(0..4) as
+    // stored, for our mount and the leader's, plus the raw camera direction.
+    __try {
+        int lmount = (int)callU(N_GET_MOUNT, leader);
+        if (!lmount) lmount = leader;
+        OutBuf pm{}, pv{}, lm{}, lv{};
+        callV(N_GET_POSITION, g_ride.mount, &pm);
+        callV(N_GET_ACTOR_VELOCITY, g_ride.mount, &pv);
+        callV(N_GET_POSITION, lmount, &lm);
+        callV(N_GET_ACTOR_VELOCITY, lmount, &lv);
+        u64 cam = callU(N_GET_GAME_CAMERA);
+        OutBuf cd{};
+        if (cam) callV(N_GET_CAMERA_DIRECTION, cam, &cd);
+        LOG("PROBE-RAW mePos=%.2f,%.2f,%.2f,%.2f,%.2f meVel=%.2f,%.2f,%.2f,%.2f"
+            " leadPos=%.2f,%.2f,%.2f,%.2f,%.2f leadVel=%.2f,%.2f,%.2f,%.2f"
+            " cam=%llu camDir=%.3f,%.3f,%.3f,%.3f",
+            pm.f(0), pm.f(1), pm.f(2), pm.f(3), pm.f(4),
+            pv.f(0), pv.f(1), pv.f(2), pv.f(3),
+            lm.f(0), lm.f(1), lm.f(2), lm.f(3), lm.f(4),
+            lv.f(0), lv.f(1), lv.f(2), lv.f(3),
+            (unsigned long long)cam, cd.f(0), cd.f(1), cd.f(2), cd.f(3));
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        LOG("PROBE-RAW: exception during vector dump");
+    }
 }
 
 // Drive one tick. Returns true while following.
@@ -2663,6 +2691,8 @@ BOOL APIENTRY DllMain(HMODULE hMod, DWORD reason, LPVOID) {
     }
     return TRUE;
 }
+
+
 
 
 

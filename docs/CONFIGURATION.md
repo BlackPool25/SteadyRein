@@ -75,7 +75,7 @@ The learner runs a UCB1 bandit over `520/460/420/380/340/300 ms`, scoring each w
 | `FollowSteer` | `1` | Let the mod steer. `0` = speed only, you steer. |
 | `SteerInvert` | `0` | Flip the steering direction if the follower ever turns away. The default is verified from playtest logs; only change it if a different build disagrees. |
 | `FollowAvoid` | `1` | Bend around horses, wagons and people ahead. |
-| `CameraDrive` | `1` | Pan the camera with relative mouse motion so the route direction is where the camera looks. Needed for the game's default camera-relative horse control; `0` = A/D steering only. |
+| `CameraDrive` | `0` | Pan the camera with relative mouse motion so the route direction is where the camera looks. Needed for the game's default camera-relative horse control; `0` = A/D steering only. |
 | `FollowOnlyCompanions` | `1` | Only offer the prompt to a rider who is actually moving (and not hostile). `0` offers it to any mounted rider in range. |
 | `FollowLabel` | `Ride with` | Prompt text before the name. Edit to localise. |
 | `StopLabel` | `Stop following` | Prompt text while following. |
@@ -115,4 +115,5 @@ With `Log=1`, while following, the mod also writes a `PROBE` line about seven ti
 | F12 | Use-context probe (developer) |
 
 The developer hotkeys exist to identify native signatures from inside the game. They are safe but noisy; leave them alone unless asked for a diagnostic.
+
 

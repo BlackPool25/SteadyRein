@@ -13,7 +13,8 @@ All notable changes to SteadyRein are recorded here. The format follows [Keep a 
 - Follow: gait changes carry Â±1 m/s hysteresis; gait steps are quicker; braking starts earlier.
 
 ### Fixed
-- Brake no longer presses `S` (which is `@GENERIC.MOVE_BACK`). The brake binding is read from `@GENERIC.BRAKE` in `gabindings.xml`.
+- Position reading: horizontal plane is (f0, f2) of `GET_POSITION`, not (f0, f1) — f(1) read 0.00 in all 910 probe lines, so every heading, bearing and distance ran on a 1-D line and the follower could not steer at all.
+- Native heading seed converted with the +90° offset (native heading is CCW from the +f2 axis).- Brake no longer presses `S` (which is `@GENERIC.MOVE_BACK`). The brake binding is read from `@GENERIC.BRAKE` in `gabindings.xml`.
 - Steering sign no longer flips mid-ride; runtime calibration removed.
 - Follow no longer leaves the steering key down when it has nothing to steer at.
 - Windows screenshot overlay (Win+Shift+S) now mutes injected input.
@@ -39,4 +40,5 @@ First public playtest build.
 
 [Unreleased]: https://github.com/BlackPool25/SteadyRein/compare/v1.1.0...HEAD
 [1.1.0]: https://github.com/BlackPool25/SteadyRein/releases/tag/v1.1.0
+
 

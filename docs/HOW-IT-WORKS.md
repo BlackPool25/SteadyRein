@@ -137,3 +137,4 @@ That single line answers "why did it do that" for almost every bug: where both h
 - **Focus discipline.** Every injected key is released when the game loses focus, when Escape opens a menu, and while a Windows screenshot overlay (Win+Shift+S) is up.
 - **Bounded by design.** Paused game, cutscenes, and non-controllable states block injection entirely.
 
+

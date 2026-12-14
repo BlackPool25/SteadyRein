@@ -1,0 +1,38 @@
+===========================================================
+STEADYREIN — DISCORD POST
+Attach one in-game screenshot. Post in #mods / #showcase.
+===========================================================
+
+made a mod for RDR1 PC because holding shift doesn't climb gaits and tapping to gallop the whole ride is pain
+
+**SteadyRein**
+- **CapsLock = cruise.** climbs walk→gallop and holds it with real spur taps, so speed, stamina and animations stay vanilla. learns your horse's rhythm instead of one fixed cadence, eases into corners, backs off when it's tired.
+- **G = ride with a companion.** holds station behind the path they actually rode, not a straight line to their back. catches up when there's a gap, eases off when you're too close.
+
+cruise is solid, follow is still playtest. no speed writes, no archive edits, one keybind backup.
+
+**https://github.com/BlackPool25/SteadyRein**
+
+would you actually use this? and does something like it already exist, so i stop reinventing the wheel lol
+
+
+===========================================================
+SHORT VERSION (other servers / cross-post)
+===========================================================
+
+made **SteadyRein** for RDR1 PC: capslock cruises and holds top gait with real spur taps (vanilla speed/stamina), G follows a companion along the path they rode.
+
+cruise is solid, follow is still playtest.
+**https://github.com/BlackPool25/SteadyRein**
+
+worth using? or does this already exist somewhere?
+
+
+===========================================================
+NOTES
+===========================================================
+
+- Discord doesn't render # headers, so bold does the work.
+- Attach the screenshot as a file, one is enough.
+- Post once, link it elsewhere instead of copying.
+- If asked about other mods: say you don't know, ask for a log.
