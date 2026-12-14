@@ -1,0 +1,93 @@
+name: Bug report
+description: Something does not work in game — please attach a log
+title: "[bug] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Please set `Log=1` in `SteadyRein.ini`, reproduce the problem in game, and attach `SteadyRein.log`.
+        If the problem is follow-related, the `PROBE` lines in that log are the most important evidence.
+  - type: dropdown
+    id: area
+    attributes:
+      label: Which part?
+      options:
+        - Cruise (cruise key / gait climbing)
+        - Follow (ride with companion)
+        - Input safety (keys, focus, pause menu, screenshots)
+        - HUD / status line
+        - Crash to desktop
+        - Installation / loading
+        - Something else
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Load a save near ...
+        2. Mount the horse and press ...
+        3. Ride for ... seconds
+        4. ...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behaviour
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: What actually happened
+      description: If known, paste the relevant log lines (`state:`, `nav:`, `PROBE`, `follow:`).
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: SteadyRein version
+      placeholder: "From SteadyRein.log: 'SteadyRein 1.1.0 starting'"
+    validations:
+      required: true
+  - type: input
+    id: game
+    attributes:
+      label: Game version and storefront
+      placeholder: "RDR1 PC 2024, Steam, build ..."
+    validations:
+      required: true
+  - type: dropdown
+    id: horsecontrol
+    attributes:
+      label: Horse control setting
+      options:
+        - Horse relative
+        - Camera relative
+        - Not sure
+    validations:
+      required: true
+  - type: textarea
+    id: mods
+    attributes:
+      label: Other mods loaded
+      placeholder: List every ASI / ScriptHook plugin, or write "none".
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: Log
+      description: Drag `SteadyRein.log` here, or paste the last 100 lines.
+    validations:
+      required: true
+  - type: textarea
+    id: ini
+    attributes:
+      label: SteadyRein.ini
+      description: Paste your ini (or attach it).
+    validations:
+      required: false
