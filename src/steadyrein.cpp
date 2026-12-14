@@ -91,6 +91,8 @@ enum : u64 {
     N_GET_SQUAD_FROM_OBJECT      = 0xD0C471FB,
     N_GET_ACTOR_NAME             = 0x78CF43C1,
     N_GET_HEADING                = 0x42DE39F0,
+    N_GET_GAME_CAMERA            = 0x6B7677BF,
+    N_GET_CAMERA_DIRECTION       = 0xBBD1078A,
     N_RESET_ACTOR_GAITS          = 0xDCC91F8C,
     N_CLEAR_ACTOR_MAX_SPEED      = 0xA9691E66,
     N_ADD_SCRIPT_USE_CONTEXT     = 0xD7591B0E,
@@ -169,6 +171,7 @@ struct Cfg {
     int   followSteer       = 1;     // steer the player's horse
     int   steerInvert       = 0;     // flip if the horse turns the wrong way
     int   followAvoid       = 1;     // bend around horses, wagons, people
+    int   cameraDrive       = 1;     // pan the camera with the mouse so W drives where we aim
     float followOffset      = 3.8f;  // metres behind the companion
     float followLateral     = 0.9f;  // metres to their side
     char  followLabel[64]   = "Ride with";
@@ -262,6 +265,7 @@ static void loadIni() {
         else if (!_stricmp(s, "FollowSteer"))        cfg.followSteer = iv;
         else if (!_stricmp(s, "SteerInvert"))        cfg.steerInvert = iv;
         else if (!_stricmp(s, "FollowAvoid"))        cfg.followAvoid = iv;
+    else if (!_stricmp(s, "CameraDrive"))        cfg.cameraDrive = iv;
         else if (!_stricmp(s, "FollowOffset"))       cfg.followOffset = (fv > 2.f && fv < 30.f) ? fv : 7.f;
         else if (!_stricmp(s, "FollowLateral"))      cfg.followLateral = (fv > 0.f && fv < 10.f) ? fv : 2.2f;
         else if (!_stricmp(s, "FollowLabel"))        copyStr(cfg.followLabel, sizeof cfg.followLabel, v);
@@ -1577,6 +1581,114 @@ static void fetchName(int actor, char *out, size_t n, bool *ambient) {
 }
 
 
+// ---- camera drive -----------------------------------------------------------
+// RDR1's default horse control is CAMERA-RELATIVE: W moves the horse where the
+// camera looks, and A/D steer relative to the camera, not the horse. The mod
+// never touched the camera, so W just drove in whatever direction the camera
+// happened to face and the camera never turned to follow the route. We read the
+// game camera and pan it with relative mouse motion so its yaw tracks the aim
+// direction; the gain (mouse counts per radian) is measured from the actual yaw
+// change, so no sensitivity setting has to be guessed.
+static int   g_camRel      = 0;      // 0 = camera-relative (default), 1 = horse-relative
+static float g_camYaw      = 0.f;
+static float g_camErr      = 0.f;
+static float g_camGain     = 260.f;  // signed mouse counts per radian
+static int   g_camCal      = 0;
+static int   g_camOwns     = 0;
+static int   g_camLastDx   = 0;
+static float g_camYawAtDx  = 0.f;
+static DWORD g_camSentAt   = 0;
+
+static int readHorseRelativity() {
+    char path[MAX_PATH];
+    _snprintf_s(path, MAX_PATH, _TRUNCATE, "%soptions.xml", g_userDir);
+    FILE *f = fopen(path, "rb");
+    if (!f) return -1;
+    fseek(f, 0, SEEK_END); long sz = ftell(f); fseek(f, 0, SEEK_SET);
+    if (sz <= 0 || sz > 2 * 1024 * 1024) { fclose(f); return -1; }
+    char *buf = (char *)malloc((size_t)sz + 1);
+    if (!buf) { fclose(f); return -1; }
+    size_t n = fread(buf, 1, (size_t)sz, f); fclose(f); buf[n] = 0;
+    int val = -1;
+    char *blk = strstr(buf, "<kbMouseOptions");
+    if (blk) {
+        char *end = strstr(blk, "</kbMouseOptions>");
+        char *hit = strstr(blk, "iHorseCameraRelativity");
+        if (hit && (!end || hit < end)) {
+            char *v = strstr(hit, "value=\"");
+            if (v && (!end || v < end)) val = atoi(v + 7);
+        }
+    }
+    free(buf);
+    return val;
+}
+
+static bool readCamYaw(float &yaw) {
+    __try {
+        u64 cam = callU(N_GET_GAME_CAMERA);
+        if (!cam) return false;
+        OutBuf d{};
+        callV(N_GET_CAMERA_DIRECTION, cam, &d);
+        float x = d.f(0), y = d.f(1);
+        if (fabsf(x) + fabsf(y) < 1e-3f) return false;
+        yaw = atan2f(y, x);
+        return true;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return false;
+    }
+}
+
+static void injectMouseDx(int dx) {
+    if (!dx || !focused()) return;
+    INPUT in = {};
+    in.type = INPUT_MOUSE;
+    in.mi.dx = dx;
+    in.mi.dy = 0;
+    in.mi.dwFlags = MOUSEEVENTF_MOVE;
+    SendInput(1, &in, sizeof(INPUT));
+}
+
+// Pan the camera toward `bearing`. Returns true when the camera drive owns
+// steering this tick (the caller then does not press A/D).
+static bool camPanTick(float bearing, DWORD now) {
+    float yaw;
+    if (!readCamYaw(yaw)) { g_camOwns = 0; return false; }
+
+    // Learn counts-per-radian from what the last injection actually did.
+    if (g_camLastDx && g_camSentAt && now > g_camSentAt) {
+        float dy = wrapPi(yaw - g_camYawAtDx);
+        if (fabsf(dy) > 0.003f && fabsf(dy) < 1.6f) {
+            float inst = (float)g_camLastDx / dy;
+            if (fabsf(inst) > 30.f && fabsf(inst) < 4000.f) {
+                if (!g_camCal) { g_camGain = inst; g_camCal = 1; }
+                else g_camGain = g_camGain * 0.85f + inst * 0.15f;
+            }
+            g_camLastDx = 0;
+        } else if (now - g_camSentAt > 500) {
+            g_camLastDx = 0;
+        }
+    }
+
+    float e = wrapPi(bearing - yaw);
+    g_camYaw = yaw;
+    g_camErr = e;
+    if (fabsf(e) > 0.03f) {
+        float dx = e * g_camGain;
+        if (dx > 40.f) dx = 40.f; else if (dx < -40.f) dx = -40.f;
+        int idx = (int)dx;
+        if (idx) {
+            injectMouseDx(idx);
+            g_camLastDx = idx;
+            g_camYawAtDx = yaw;
+            g_camSentAt = now;
+        }
+    } else {
+        g_camLastDx = 0;
+    }
+    g_camOwns = 1;
+    return true;
+}
+
 static void followBegin(int leader) {
     g_followLeader = leader;
     g_followState = 1;
@@ -1762,7 +1874,19 @@ static bool followTick(DWORD now, bool canAct) {
     // The driver keeps the reins even when the player mis-presses something. A
     // human hand brushing A or S mid-route must not hand control back and stall
     // the ride; it only means the game will see both keys for that moment.
-    int want = cfg.followSteer ? g_steerDir : 0;
+    // Camera drive. In the game's default camera-relative horse control, W runs
+    // the horse where the CAMERA faces and A/D steer relative to the camera. So
+    // pan the camera onto the aim direction and let W do the steering; only fall
+    // back to A/D when the camera drive is off or the game is horse-relative.
+    bool camWanted = (cfg.cameraDrive && cfg.followSteer && g_camRel != 1);
+    bool camOwns = false;
+    if (camWanted) {
+        float bearing = atan2f(ay - py, ax - px);
+        camOwns = camPanTick(bearing, now);
+    } else {
+        g_camOwns = 0;
+    }
+    int want = (cfg.followSteer && !camOwns) ? g_steerDir : 0;
     steerSet(want * g_steerSign);
 
     // ---- speed plan -------------------------------------------------------
@@ -1921,7 +2045,7 @@ static bool followTick(DWORD now, bool canAct) {
             " | tgt=%.2f path=%.2f cap=%.2f k=%.3f sl=%+.2f thr=%d why=%s hardTurn=%d tooClose=%d"
             " | trail=%d near=%d entry=%d off=%.2f db=%.2f slot=%d join=%d"
             " | heldW=%d heldA=%d heldD=%d heldBrk=%d heldSpur=%d"
-            " | asW=%d asA=%d asS=%d asD=%d asCtrl=%d | stuckMs=%lu rec=%d vz=%.2f",
+            " | asW=%d asA=%d asS=%d asD=%d asCtrl=%d | stuckMs=%lu rec=%d vz=%.2f | cam=%.2f cerr=%+.2f cg=%.0f own=%d rel=%d",
             px, py, pz, g_ourHeading, callF(N_GET_HEADING, g_ride.mount), sp, (int)g_ride.gait, wantGait,
             lx, ly, lz, g_leaderHeading, callF(N_GET_HEADING, lm), lsp, gap,
             ax, ay, aimSrc, La, rawErr, avoid, steerErr, g_yawSigned, g_steerDir, want * g_steerSign,
@@ -1930,7 +2054,8 @@ static bool followTick(DWORD now, bool canAct) {
             (int)g_wHeld, (int)(g_steerHeld == 0x1E), (int)(g_steerHeld == 0x20),
             (int)g_brakeDown, (int)g_tapDown,
             aW, aA, aS, aD, aC,
-            g_stuckSince ? (now - g_stuckSince) : 0UL, g_recoveries, g_vz);
+            g_stuckSince ? (now - g_stuckSince) : 0UL, g_recoveries, g_vz,
+            g_camYaw, g_camErr, g_camGain, g_camOwns, g_camRel);
     }
     g_followDriving = true;
     return true;
@@ -2508,6 +2633,9 @@ static void doInit(HMODULE hMod) {
     // downshift and SIMULATE_PLAYER_INPUT_GAIT is inert on this build.
     setupTapBinding();
     setupBrakeBinding();
+    g_camRel = readHorseRelativity();
+    LOG("camera: iHorseCameraRelativity=%d (%s), CameraDrive=%d", g_camRel,
+        g_camRel == 1 ? "horse-relative" : "camera-relative", cfg.cameraDrive);
 
     LOG("config: enabled=%d cadence=%d stopAfter=%d gates(stam=%d water=%d crowd=%d combat=%d) "
         "followKey=%d range=%.0f prompt=%d hud=%d tap=%d(dik %u)",
@@ -2535,6 +2663,8 @@ BOOL APIENTRY DllMain(HMODULE hMod, DWORD reason, LPVOID) {
     }
     return TRUE;
 }
+
+
 
 
 
