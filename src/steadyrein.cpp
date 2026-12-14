@@ -826,11 +826,15 @@ static void scanWorld(bool force) {
         }
     }
 
-    g_candidate = bestStrict ? bestStrict : bestAny;
-    g_candNameFor = g_candidate;
-    copyStr(g_candName, sizeof g_candName,
-            bestStrict ? bestStrictName : (bestAny ? bestAnyName : "companion"));
-    if (!g_candidate && incumbent && actorValid(incumbent)) g_candidate = incumbent;
+    // With OnlyCompanions on, only a moving, non-hostile rider in range is offered.
+    // When nobody qualifies the candidate is cleared, so the UI hides completely
+    // instead of showing a stale name (the old incumbent fallback kept it alive
+    // forever, even after the rider left the range).
+    int chosen = bestStrict ? bestStrict : (cfg.onlyCompanions ? 0 : bestAny);
+    const char *chosenName = bestStrict ? bestStrictName : (cfg.onlyCompanions ? "" : bestAnyName);
+    g_candidate = chosen;
+    g_candNameFor = chosen;
+    copyStr(g_candName, sizeof g_candName, (chosen && chosenName[0]) ? chosenName : "companion");
 
     static DWORD lastScanLog = 0;
     if (GetTickCount() - lastScanLog > 3000) {
