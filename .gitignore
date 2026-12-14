@@ -1,0 +1,26 @@
+# Build output
+out/
+*.obj
+*.asi
+*.exp
+*.lib
+*.pdb
+*.ilk
+
+# Runtime files the mod writes next to the game
+*.log
+SteadyRein.learn
+SteadyRein.seen
+SteadyRein.log
+HorseProbe.log
+
+# Local tooling
+.vs/
+.vscode/
+*.user
+*.suo
+
+# OS noise
+Thumbs.db
+desktop.ini
+.DS_Store
