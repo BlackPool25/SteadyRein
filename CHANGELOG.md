@@ -1,13 +1,16 @@
-# Changelog
+﻿# Changelog
 
 All notable changes to SteadyRein are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- Follow: camera drive. The game camera is read and panned with closed-loop mouse motion so its yaw tracks the route direction, which is what actually steers the horse under RDR1's default camera-relative horse control.
+
 ### Changed
 - Follow: speed plan is now distance-to-slot based (catch up at up to 8 m/s, settle to the companion's pace at the slot, ease below it if inside).
 - Follow: slot is measured along the companion's recorded route instead of their instantaneous heading.
-- Follow: gait changes carry ±1 m/s hysteresis; gait steps are quicker; braking starts earlier.
+- Follow: gait changes carry Â±1 m/s hysteresis; gait steps are quicker; braking starts earlier.
 
 ### Fixed
 - Brake no longer presses `S` (which is `@GENERIC.MOVE_BACK`). The brake binding is read from `@GENERIC.BRAKE` in `gabindings.xml`.
@@ -36,3 +39,4 @@ First public playtest build.
 
 [Unreleased]: https://github.com/BlackPool25/SteadyRein/compare/v1.1.0...HEAD
 [1.1.0]: https://github.com/BlackPool25/SteadyRein/releases/tag/v1.1.0
+

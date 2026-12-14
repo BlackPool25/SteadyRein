@@ -51,6 +51,7 @@ SteadyRein supplies the presses the engine is counting, and never writes speed d
 - **Graceful with speed changes.** The gait plan is driven by distance-to-slot: gallop to catch up, settle to their pace at the slot, ease below them if you drift inside it.
 - **Slows for what is ahead.** Curvature of the route, slope, obstacles in the path and remembered obstacles all reduce the plan.
 - **Recovers rather than grinds.** If the horse jams, it reverses out, remembers the spot, and tries again.
+- **Camera drive.** The game camera pans itself onto the route direction (closed-loop mouse motion), which is what steers the horse under RDR1's default camera-relative control.
 - **Native presentation.** The status line and light are drawn with the game's own text and rect calls; the companion's name comes from the game.
 
 ## Requirements
@@ -152,4 +153,5 @@ Output: `out\RDR.SteadyRein.asi`. Requires Visual Studio 2022 Build Tools (MSVC 
 ## Licence
 
 GPL-3.0. See [LICENSE](LICENSE). In short: use it, change it, ship it — keep it open and credit the source.
+
 
